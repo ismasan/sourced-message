@@ -39,6 +39,66 @@ RSpec.describe Sourced::Message do
     end
   end
 
+  describe 'references' do
+    let(:types) { Sourced::Message::Types }
+
+    let(:klass) do
+      Sourced::Message.define('spec.do_something') do
+        attribute :user_id, Plumb::Types::UUID::V4
+        attribute? :owner_id, Plumb::Types::UUID::V4 | Plumb::Types::Nil
+        attribute :account_name, Plumb::Types::String.reference
+        reference :region, String
+        reference? :seq, Integer
+        attribute :name, String
+        attribute :amount, Integer
+        attribute :at, Time
+      end
+    end
+
+    it 'lists UUIDs and marked attributes as reference_attribute_names' do
+      expect(klass.reference_attribute_names).to eq(%i[user_id owner_id account_name region seq])
+      expect(klass.reference_attribute_names).to be_frozen
+    end
+
+    it 'defines reference attributes like any other' do
+      msg = klass.new(payload: {
+        user_id: SecureRandom.uuid, account_name: 'acme', region: 'eu', seq: 2,
+        name: 'n', amount: 1, at: Time.now
+      })
+      expect(msg).to be_valid
+      expect(msg.payload.region).to eq('eu')
+      expect(klass.new(payload: { region: 1 }).errors[:payload]).to include(:region)
+    end
+
+    it 'has none without a payload' do
+      expect(bare_class.reference_attribute_names).to eq([])
+      expect(Sourced::Message.reference_attribute_names).to eq([])
+    end
+
+    it 'takes Strings and Integers, nil allowed' do
+      [types::String, types::String.present, types::Integer, types::String | types::Nil,
+       types::String.default('x'.freeze), types::UUID::V4, types::String | types::Integer].each do |type|
+        expect(types.reference?(type.reference)).to be(true), type.inspect
+      end
+    end
+
+    it 'raises for other types' do
+      [types::Time, types::Decimal, types::Boolean, types::Symbol, types::Any, types::Nil,
+       types::Array[types::String], types::Hash, types::JSONValue].each do |type|
+        expect { type.reference }.to raise_error(Sourced::Message::ReferenceTypeError, /can't be a reference/), type.inspect
+      end
+    end
+
+    it 'counts UUIDs as references without marking' do
+      expect(types.reference?(types::UUID::V4)).to be(true)
+      expect(types.reference?(types::UUID::V4.present)).to be(true)
+      expect(types.reference?(types::Nil | types::UUID::V4)).to be(true)
+      expect(types.reference?(types::AutoUUID)).to be(true)
+      expect(types.reference?(types::String)).to be(false)
+      expect(types.reference?(types::Nil)).to be(false)
+    end
+  end
+
   describe 'initialization' do
     it 'auto-generates a UUID id' do
       msg = msg_class.new(payload: { name: 'Joe', email: 'joe@example.com' })

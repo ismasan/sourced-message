@@ -59,6 +59,23 @@ A message can also be defined with no payload:
 PingReceived = Sourced::Message.define('ping.received')
 ```
 
+### References
+
+A message's references are the payload attributes that point at something (an id, a name): what a store indexes it by. UUID attributes are references; mark others with `reference`, or a type's `.reference`. References are Strings or Integers, nil allowed: `.reference` raises `Sourced::Message::ReferenceTypeError` for other types.
+
+```ruby
+DoSomething = Sourced::Message.define('do.something') do
+  attribute :user_id, Types::UUID::V4               # a reference
+  attribute :account_name, Types::String.reference  # a reference
+  reference :region, String                         # same as attribute :region, Types::String.reference
+  reference? :seq, Integer                          # optional
+  attribute :amount, Integer                        # not a reference
+end
+
+DoSomething.reference_attribute_names # => [:user_id, :account_name, :region, :seq]
+Sourced::Message::Types.reference?(Types::String.reference) # => true
+```
+
 ### Creating messages
 
 Pass the payload as a hash. The payload is validated and coerced against the schema you declared:

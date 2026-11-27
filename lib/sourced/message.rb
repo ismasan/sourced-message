@@ -22,7 +22,7 @@ module Sourced
   # +Sourced::Message.registry[type]+ resolves a type registered under any
   # subclass. Resolve from this root to see the whole tree.
   class Message < Plumb::Types::Data
-    VERSION = '0.5.4'
+    VERSION = '0.6.0'
 
     EMPTY_ARRAY = [].freeze
 
@@ -46,6 +46,48 @@ module Sourced
 
       # Key/value pairs a store can index alongside the payload's. Values are Strings.
       Tags = Hash[Symbol, String]
+
+      # Metadata key {Plumb::Composable#reference} marks a type with.
+      REFERENCE_KEY = :_src_reference
+
+      # What a reference can be: a value with one string form.
+      Referenceable = String | Integer | Nil
+
+      NullableUUID = UUID::V4 | Nil
+
+      # Whether +type+'s values can be references: Strings or Integers, nil allowed.
+      # @param type [Plumb::Composable]
+      # @return [Boolean]
+      def self.referenceable?(type)
+        !Plumb::Subtyping.subtype?(type, Nil) && Plumb::Subtyping.subtype?(type, Referenceable)
+      end
+
+      # Whether an attribute of +type+ is a reference: a UUID (nil allowed), or a
+      # type marked with {Plumb::Composable#reference}.
+      # @param type [Plumb::Composable]
+      # @return [Boolean]
+      def self.reference?(type)
+        return false unless referenceable?(type)
+
+        Plumb::Subtyping.subtype?(type, NullableUUID) || type.metadata[REFERENCE_KEY] == true
+      end
+    end
+
+    # Raised by {Plumb::Composable#reference} for a type whose values aren't
+    # Strings or Integers.
+    ReferenceTypeError = Class.new(ArgumentError)
+
+    unless Plumb::Composable.method_defined?(:reference)
+      # +Types::String.reference+: marks the type's attribute as a reference to
+      # something (an id, a name), one {.reference_attribute_names} lists. Only
+      # Strings and Integers (nil allowed) can be references.
+      Plumb.policy(:reference, helper: true) do |type|
+        unless Types.referenceable?(type)
+          raise ReferenceTypeError, "#{type.inspect} can't be a reference: only Strings and Integers can"
+        end
+
+        type.metadata(Types::REFERENCE_KEY => true)
+      end
     end
 
     # Raised by {.from} when a type string isn't registered.
@@ -211,6 +253,24 @@ module Sourced
     class Payload < Plumb::Types::Data
       def self.__plumb_struct_class__ = Payload
 
+      # +reference :account_name, String+ is
+      # +attribute :account_name, Types::String.reference+.
+      # @param name [Symbol, String] attribute name, +?+-suffixed when optional
+      # @param type [Plumb::Composable, Class]
+      def self.reference(name, type = Types::String)
+        attribute(name, Plumb::Composable.wrap(type).reference)
+      end
+
+      # +reference?+ is to {.reference} what +attribute?+ is to +attribute+.
+      def self.reference?(name, type = Types::String)
+        attribute?(name, Plumb::Composable.wrap(type).reference)
+      end
+
+      # @return [Array<Symbol>] the attributes that are references (see {Types.reference?})
+      def self.reference_attribute_names
+        _schema.to_h.filter_map { |key, type| key.to_sym if Types.reference?(type) }
+      end
+
       # @param key [Symbol] attribute name
       # @return [Object] attribute value
       def [](key) = attributes[key]
@@ -249,6 +309,8 @@ module Sourced
           attribute :payload, payload_class
           names = payload_class._schema.to_h.keys.map(&:to_sym).freeze
           define_singleton_method(:payload_attribute_names) { names }
+          references = payload_class.reference_attribute_names.freeze
+          define_singleton_method(:reference_attribute_names) { references }
         end
       end
     end
@@ -406,6 +468,23 @@ module Sourced
     #
     # @return [Array<Symbol>] attribute names (e.g. +[:course_name, :user_id]+)
     def self.payload_attribute_names = EMPTY_ARRAY
+
+    # The payload attributes that are references to something: UUIDs, and those
+    # declared with +reference+ or a +.reference+ type. What a store indexes the
+    # message by. Subclasses created via {.define} override this with a cached
+    # frozen array.
+    #
+    # @example
+    #   DoSomething = Sourced::Message.define('do.something') do
+    #     attribute :user_id, Types::UUID::V4                # a reference
+    #     attribute :account_name, Types::String.reference   # a reference
+    #     reference :region, String                          # a reference
+    #     attribute :amount, Integer                         # not a reference
+    #   end
+    #   DoSomething.reference_attribute_names # => [:user_id, :account_name, :region]
+    #
+    # @return [Array<Symbol>]
+    def self.reference_attribute_names = EMPTY_ARRAY
 
     private
 

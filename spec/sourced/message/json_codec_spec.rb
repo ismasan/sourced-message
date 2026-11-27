@@ -21,6 +21,19 @@ RSpec.describe Sourced::Message::JSONCodec do
 
   let(:empty) { CodecSpecHelpers.unregistered_message('codec_spec.empty') }
 
+  it 'round-trips references' do
+    referenced = CodecSpecHelpers.unregistered_message('codec_spec.referenced') do
+      reference :run, Sourced::Message::Types::Integer
+      attribute :account, Sourced::Message::Types::String.reference
+      attribute? :owner_id, Sourced::Message::Types::UUID::V4 | Sourced::Message::Types::Nil
+    end
+    codec = codec_for(referenced)
+    msg = referenced.new(payload: { run: 3, account: 'acme', owner_id: SecureRandom.uuid })
+    json = JSON.parse(JSON.dump(codec.encode(msg)), symbolize_names: true)
+
+    expect(codec.decode(json)).to eq(msg)
+  end
+
   # A codec scoped to the given classes, compiled and ready.
   def codec_for(*classes, format: Plumb::Codec::JSON)
     described_class.new(format:, registry: CodecSpecHelpers::Registry.new(classes)).compile!

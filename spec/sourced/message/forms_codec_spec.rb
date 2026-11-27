@@ -40,6 +40,22 @@ RSpec.describe Sourced::Message::FormsCodec do
       expect(decoded.created_at).to be_a(Time)
     end
 
+    it 'types reference params like any other' do
+      numbered = CodecSpecHelpers.unregistered_message('forms_codec_spec.numbered') do
+        reference :run, Sourced::Message::Types::Integer
+        attribute :account, Sourced::Message::Types::String.reference
+      end
+      codec = described_class.new(registry: CodecSpecHelpers::Registry.new([numbered])).compile!
+      decoded = codec.decode(
+        id: message.id, type: 'forms_codec_spec.numbered', created_at: message.created_at.iso8601(6),
+        metadata: {}, payload: { run: '3', account: 'acme' }
+      )
+
+      expect(decoded.payload.run).to eq(3)
+      expect(decoded.payload.account).to eq('acme')
+      expect(numbered.reference_attribute_names).to eq(%i[run account])
+    end
+
     it 'raises DecodeError when a param cannot be typed' do
       expect {
         codec.decode(
