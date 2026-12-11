@@ -419,6 +419,10 @@ module Sourced
     # Metadata key under which {#correlate} records the {#correlation_type}.
     CORRELATION_TYPE_KEY = :correlation_type
 
+    # Metadata key for what belongs to this message only: {#correlate} never
+    # copies the source's into the target, and keeps the target's own.
+    LOCAL_METADATA_KEY = :__local
+
     # The type of the message at the root of this message's causal chain —
     # the type counterpart of {#correlation_id}.
     #
@@ -442,7 +446,8 @@ module Sourced
     # Set causation and correlation IDs on another message, establishing
     # a causal link from this message to +message+. Merges metadata, with the
     # target's keys winning, and records this message's {#correlation_type}
-    # under {CORRELATION_TYPE_KEY} unless the target already carries one.
+    # under {CORRELATION_TYPE_KEY} unless the target already carries one. The
+    # source's {LOCAL_METADATA_KEY} is left out.
     #
     # @param message [Message] the message to correlate
     # @return [Message] a copy of +message+ with causation/correlation set
@@ -457,7 +462,7 @@ module Sourced
         causation_id: id,
         correlation_id: correlation_id,
         metadata: { CORRELATION_TYPE_KEY => correlation_type }
-          .merge(metadata)
+          .merge(metadata.except(LOCAL_METADATA_KEY))
           .merge(message.metadata || Plumb::BLANK_HASH)
       }
       message.with(attrs)

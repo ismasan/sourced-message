@@ -353,7 +353,7 @@ updated.payload.course_name # => "Ruby 101" (unchanged)
 
 ### Correlation: tracing causal chains
 
-`#correlate` links one message as the cause of another. It returns a copy of the target with `causation_id` set to the source's `id` and `correlation_id` propagated from the source. Metadata from both messages is merged. Tags are not: the copy keeps the target's own.
+`#correlate` links one message as the cause of another. It returns a copy of the target with `causation_id` set to the source's `id` and `correlation_id` propagated from the source. Metadata from both messages is merged, except the source's `metadata[:__local]` (`Message::LOCAL_METADATA_KEY`): what's under it belongs to its message only, so it's never copied down a chain. Tags are not merged either: the copy keeps the target's own.
 
 ```ruby
 trigger = EnrollStudent.new(payload: { student_id: '42' })

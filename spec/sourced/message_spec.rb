@@ -311,6 +311,15 @@ RSpec.describe Sourced::Message do
       expect(correlated.metadata).to include(channel: 'ch1', request_id: 'abc')
     end
 
+    it "doesn't copy the source's local metadata, and keeps the target's" do
+      source = msg_class.new(payload: { name: 'Joe', email: 'joe@example.com' })
+                        .with_metadata(channel: 'ch1', __local: { step: 'a' })
+      target = bare_class.new.with_metadata(__local: { step: 'b' })
+
+      expect(source.correlate(bare_class.new).metadata).to eq(correlation_type: source.type, channel: 'ch1')
+      expect(source.correlate(target).metadata).to include(channel: 'ch1', __local: { step: 'b' })
+    end
+
     it 'does not mutate the source message' do
       source = msg_class.new(payload: { name: 'Joe', email: 'joe@example.com' })
       target = bare_class.new
